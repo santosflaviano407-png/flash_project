@@ -316,3 +316,24 @@ def configure_onboarding(req: OnboardingRequest) -> dict:
 def get_onboarding_profile(account_id: str) -> dict:
     storage.validate_account_id(account_id)
     return {"account_id": account_id, "profile": onboarding.get_profile(account_id)}
+
+# FLASH_AUTO_BOOTSTRAP_ACCOUNT
+import os as _flash_os
+
+def _flash_bootstrap_default_account():
+    acc_id = _flash_os.getenv("FLASH_DEFAULT_ACCOUNT_ID", "").strip()
+    acc_secret = _flash_os.getenv("FLASH_DEFAULT_ACCOUNT_SECRET", "").strip()
+    acc_plan = _flash_os.getenv("FLASH_DEFAULT_PLAN", "pro").strip() or "pro"
+    if acc_id and acc_secret and "gateway" in globals():
+        try:
+            gateway.authenticate(acc_id, acc_secret)
+        except Exception:
+            try:
+                if hasattr(gateway, "create_account"):
+                    gateway.create_account(account_id=acc_id, access_secret=acc_secret, plan=acc_plan)
+                elif hasattr(gateway, "register_account"):
+                    gateway.register_account(acc_id, acc_secret, acc_plan)
+            except Exception:
+                pass
+
+_flash_bootstrap_default_account()

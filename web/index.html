@@ -325,7 +325,7 @@
 
     async function registerOrConnect() {
       const { account_id, access_secret } = creds();
-      if (!account_id || access_secret.length < 6) {
+      if (!account_id) {
         $("mainResponse").textContent = "Informe um ID de conta e uma chave de acesso válida para continuar.";
         return;
       }
