@@ -275,7 +275,7 @@ def update_commercial_plan(req: PlanUpdateRequest) -> dict:
     try:
         gateway.authenticate(req.account_id, req.access_secret)
     except Exception as exc:
-        raise HTTPException(status_code=401, detail="Credenciais inválidas.") from exc
+        raise HTTPException(status_code=401, detail="Acesso não autorizado. Verifique os dados da conta.") from exc
     try:
         updated = guard.set_plan(req.account_id, req.tier)
     except ValueError as exc:
@@ -296,7 +296,7 @@ def configure_onboarding(req: OnboardingRequest) -> dict:
     try:
         gateway.authenticate(req.account_id, req.access_secret)
     except Exception as exc:
-        raise HTTPException(status_code=401, detail="Credenciais inválidas.") from exc
+        raise HTTPException(status_code=401, detail="Acesso não autorizado. Verifique os dados da conta.") from exc
     profile = onboarding.configure_account(
         account_id=req.account_id,
         display_name=req.display_name,
