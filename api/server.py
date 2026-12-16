@@ -102,9 +102,12 @@ class DispatchGoalRequest(BaseModel):
 
 @app.get("/")
 def serve_hologram_ui() -> FileResponse:
+    web_path = Path(__file__).resolve().parent.parent / "web" / "index.html"
+    if web_path.exists():
+        return FileResponse(web_path)
     index_path = UI_DIR / "hologram.html"
     if not index_path.exists():
-        raise HTTPException(status_code=404, detail="Interface holográfica não encontrada.")
+        raise HTTPException(status_code=404, detail="Interface não encontrada.")
     return FileResponse(index_path)
 
 @app.get("/app")

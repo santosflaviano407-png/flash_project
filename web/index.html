@@ -147,11 +147,11 @@
           <label>Seu Nome
             <input id="displayName" placeholder="Ex.: João Silva" />
           </label>
-          <label>Conta
-            <input id="accountId" placeholder="Ex.: minha_conta (mín. 3 letras)" />
+          <label>E-mail
+            <input id="emailInput" type="email" placeholder="Ex.: voce@email.com" />
           </label>
-          <label>Chave de Acesso
-            <input id="accessSecret" type="password" placeholder="Chave de acesso (mín. 4 caracteres)" />
+          <label>Senha
+            <input id="passwordInput" type="password" placeholder="Sua senha (mín. 4 caracteres)" />
           </label>
         </div>
         <button class="btn-primary" style="width:100%;" onclick="registerOrConnect()">Entrar / Criar Conta</button>
@@ -264,12 +264,19 @@
     }
     
 
+    function emailToAccountId(email) {
+      const clean = (email || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+      if (!clean) return "";
+      return clean.length >= 3 ? clean.slice(0, 60) : (clean + "_acc").slice(0, 60);
+    }
     function creds() {
-      const account_id = $("accountId").value.trim();
-      const access_secret = $("accessSecret").value.trim();
+      const rawEmail = ($("emailInput") ? $("emailInput").value : "").trim().toLowerCase();
+      const access_secret = ($("passwordInput") ? $("passwordInput").value : "").trim();
+      const account_id = emailToAccountId(rawEmail);
+      localStorage.setItem("flash_email", rawEmail);
       localStorage.setItem("flash_acc_id", account_id);
       localStorage.setItem("flash_acc_secret", access_secret);
-      return { account_id, access_secret };
+      return { account_id, access_secret, email: rawEmail };
     }
 
     function speak(text, lang) {
@@ -375,8 +382,8 @@
     async function registerOrConnect() {
       const { account_id, access_secret } = creds();
       const display_name = ($("displayName") && $("displayName").value.trim()) || account_id;
-      if (!account_id || account_id.length < 3 || !access_secret || access_secret.length < 4) {
-        if ($("authFeedback")) $("authFeedback").textContent = "Preencha uma conta (mín. 3 letras) e uma chave (mín. 4 caracteres).";
+      if (!account_id || !access_secret || access_secret.length < 4) {
+        if ($("authFeedback")) $("authFeedback").textContent = "Informe um e-mail válido e uma senha com pelo menos 4 caracteres.";
         return;
       }
       try {
@@ -459,11 +466,12 @@
       }
     }
 
+    const savedEmail = localStorage.getItem("flash_email") || "";
     const savedAcc = localStorage.getItem("flash_acc_id") || "";
     const savedSecret = localStorage.getItem("flash_acc_secret") || "";
-    if (savedAcc) $("accountId").value = savedAcc;
-    if (savedSecret) $("accessSecret").value = savedSecret;
-    setAuthenticatedUI(Boolean(savedAcc && savedSecret), savedAcc);
+    if ($("emailInput") && savedEmail) $("emailInput").value = savedEmail;
+    if ($("passwordInput") && savedSecret) $("passwordInput").value = savedSecret;
+    setAuthenticatedUI(Boolean(savedAcc && savedSecret), savedEmail || savedAcc);
     $("accessSecret").value = localStorage.getItem("flash_acc_secret") || "segredo_comercial_123";
     syncWorkspace();
   </script>
