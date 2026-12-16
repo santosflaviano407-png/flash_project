@@ -104,6 +104,20 @@
     .feed-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
     .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--accent); }
     .muted-note { font-size: 12px; color: var(--muted); }
+  
+    .auth-shell { min-height: 78vh; display: flex; align-items: center; justify-content: center; padding: 16px 0; }
+    .auth-card { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); display: flex; flex-direction: column; gap: 18px; }
+    .auth-brand { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+    .auth-brand .logo { width: 48px; height: 48px; border-radius: 14px; font-size: 20px; }
+    .auth-title { margin: 0; font-size: 22px; font-weight: 700; }
+    .auth-sub { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+    .auth-stack { display: flex; flex-direction: column; gap: 12px; }
+    .auth-feedback { font-size: 12px; color: var(--muted); min-height: 18px; text-align: center; }
+    .hidden-view { display: none !important; }
+    .session-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; }
+    .session-user { font-size: 13px; color: var(--text); }
+    .session-user strong { color: var(--accent); }
+    
   </style>
 </head>
 <body>
@@ -112,7 +126,7 @@
       <div class="brand">
         <div class="logo">F</div>
         <div>
-          <div class="brand-title">FLASH Workspace</div>
+          <div class="brand-title">FLASH</div>
           <div class="brand-sub">Agente Autônomo • Web &amp; Mobile Ready</div>
         </div>
       </div>
@@ -122,14 +136,14 @@
       </div>
     </header>
 
-    <div class="grid-2">
-      <section class="card">
-        <div class="card-header">
-          <h2 class="card-title">Conta &amp; Assinatura</h2>
-          <button class="btn-ghost" style="padding:7px 11px;font-size:12px;" onclick="syncWorkspace()">Atualizar</button>
+    <div id="authScreen" class="auth-shell">
+      <div class="auth-card">
+        <div class="auth-brand">
+          <div class="logo">F</div>
+          <h1 class="auth-title">Entrar no FLASH</h1>
+          <p class="auth-sub">Acesse sua conta ou crie um novo espaço para começar a usar o agente.</p>
         </div>
-        <p class="card-desc">Acesse seu espaço isolado ou crie uma conta nova em segundos.</p>
-        <div class="row">
+        <div class="auth-stack">
           <label>Seu Nome
             <input id="displayName" placeholder="Ex.: João Silva" />
           </label>
@@ -140,16 +154,28 @@
             <input id="accessSecret" type="password" placeholder="Chave de acesso (mín. 4 caracteres)" />
           </label>
         </div>
-        <div class="row">
-          <button class="btn-ghost" onclick="registerOrConnect()">Entrar / Criar Conta</button>
-          <button class="btn-ghost" onclick="loadBriefing()">Ver Resumo</button>
+        <button class="btn-primary" style="width:100%;" onclick="registerOrConnect()">Entrar / Criar Conta</button>
+        <div id="authFeedback" class="auth-feedback"></div>
+      </div>
+    </div>
+
+    <div id="workspaceScreen" class="hidden-view">
+      <div class="session-bar" style="margin-bottom:18px;">
+        <div class="session-user">Conta conectada: <strong id="activeAccountLabel">—</strong></div>
+        <div class="row" style="margin:0;">
+          <button class="btn-ghost" style="padding:7px 11px;font-size:12px;" onclick="syncWorkspace()">Atualizar</button>
+          <button class="btn-ghost" style="padding:7px 11px;font-size:12px;" onclick="loadBriefing()">Ver Resumo</button>
+          <button class="btn-ghost" style="padding:7px 11px;font-size:12px;" onclick="switchAccount()">Trocar Conta</button>
         </div>
-        <div class="status-box">
-          <div class="status-line"><span class="status-key">Plano ativo</span><span id="stPlan" class="status-val">—</span></div>
-          <div class="status-line"><span class="status-key">Último plano</span><span id="stLastPlan" class="status-val">—</span></div>
-          <div class="status-line"><span class="status-key">Estado</span><span id="stPlanState" class="status-val">—</span></div>
-        </div>
-      </section>
+      </div>
+
+      <div class="status-box" style="margin-bottom:18px;">
+        <div class="status-line"><span class="status-key">Plano ativo</span><span id="stPlan" class="status-val">—</span></div>
+        <div class="status-line"><span class="status-key">Último plano</span><span id="stLastPlan" class="status-val">—</span></div>
+        <div class="status-line"><span class="status-key">Estado</span><span id="stPlanState" class="status-val">—</span></div>
+      </div>
+
+      <div class="grid-2">
 
       <section class="card">
         <div class="card-header">
@@ -180,7 +206,7 @@
           <button class="btn-approve" onclick="approveCurrent()">Aprovo</button>
         </div>
       </section>
-    </div>
+      </div>
 
     <section class="card">
       <div class="approval-banner">
@@ -217,6 +243,26 @@
     };
 
     const $ = (id) => document.getElementById(id);
+
+    function setAuthenticatedUI(isAuthed, accountId) {
+      const authEl = $("authScreen");
+      const workEl = $("workspaceScreen");
+      if (!authEl || !workEl) return;
+      if (isAuthed) {
+        authEl.classList.add("hidden-view");
+        workEl.classList.remove("hidden-view");
+        if ($("activeAccountLabel")) $("activeAccountLabel").textContent = accountId || "—";
+      } else {
+        workEl.classList.add("hidden-view");
+        authEl.classList.remove("hidden-view");
+      }
+    }
+
+    function switchAccount() {
+      setAuthenticatedUI(false, "");
+      if ($("authFeedback")) $("authFeedback").textContent = "Informe os dados da conta para entrar ou criar outro acesso.";
+    }
+    
 
     function creds() {
       const account_id = $("accountId").value.trim();
@@ -329,8 +375,8 @@
     async function registerOrConnect() {
       const { account_id, access_secret } = creds();
       const display_name = ($("displayName") && $("displayName").value.trim()) || account_id;
-      if (!account_id) {
-        $("mainResponse").textContent = "Informe um ID de conta e uma chave de acesso válida para continuar.";
+      if (!account_id || account_id.length < 3 || !access_secret || access_secret.length < 4) {
+        if ($("authFeedback")) $("authFeedback").textContent = "Preencha uma conta (mín. 3 letras) e uma chave (mín. 4 caracteres).";
         return;
       }
       try {
@@ -414,7 +460,10 @@
     }
 
     const savedAcc = localStorage.getItem("flash_acc_id") || "";
+    const savedSecret = localStorage.getItem("flash_acc_secret") || "";
     if (savedAcc) $("accountId").value = savedAcc;
+    if (savedSecret) $("accessSecret").value = savedSecret;
+    setAuthenticatedUI(Boolean(savedAcc && savedSecret), savedAcc);
     $("accessSecret").value = localStorage.getItem("flash_acc_secret") || "segredo_comercial_123";
     syncWorkspace();
   </script>
