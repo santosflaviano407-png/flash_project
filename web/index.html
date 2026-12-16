@@ -130,11 +130,14 @@
         </div>
         <p class="card-desc">Acesse seu espaço isolado ou crie uma conta nova em segundos.</p>
         <div class="row">
+          <label>Seu Nome
+            <input id="displayName" placeholder="Ex.: João Silva" />
+          </label>
           <label>Conta
-            <input id="accountId" placeholder="Ex.: minha_conta" />
+            <input id="accountId" placeholder="Ex.: minha_conta (mín. 3 letras)" />
           </label>
           <label>Chave de Acesso
-            <input id="accessSecret" type="password" placeholder="Chave de acesso" />
+            <input id="accessSecret" type="password" placeholder="Chave de acesso (mín. 4 caracteres)" />
           </label>
         </div>
         <div class="row">
@@ -325,6 +328,7 @@
 
     async function registerOrConnect() {
       const { account_id, access_secret } = creds();
+      const display_name = ($("displayName") && $("displayName").value.trim()) || account_id;
       if (!account_id) {
         $("mainResponse").textContent = "Informe um ID de conta e uma chave de acesso válida para continuar.";
         return;
@@ -361,6 +365,7 @@
 
     async function runGoal() {
       const { account_id, access_secret } = creds();
+      const display_name = ($("displayName") && $("displayName").value.trim()) || account_id;
       const goal_title = $("goalTitle").value.trim() || "Objetivo";
       const content = $("content").value.trim();
       const language = $("language").value;
@@ -388,6 +393,7 @@
 
     async function approveCurrent() {
       const { account_id, access_secret } = creds();
+      const display_name = ($("displayName") && $("displayName").value.trim()) || account_id;
       const body = { account_id, access_secret };
       if (state.lastPlanId) body.plan_id = state.lastPlanId;
       try {
@@ -407,7 +413,8 @@
       }
     }
 
-    $("accountId").value = localStorage.getItem("flash_acc_id") || "cliente_comercial";
+    const savedAcc = localStorage.getItem("flash_acc_id") || "";
+    if (savedAcc) $("accountId").value = savedAcc;
     $("accessSecret").value = localStorage.getItem("flash_acc_secret") || "segredo_comercial_123";
     syncWorkspace();
   </script>
