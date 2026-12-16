@@ -200,7 +200,7 @@
     </div>
 
     <div class="card">
-      <h2>Conta & Conexão</h2>
+      <h2>Acesso do Proprietário</h2>
       <div class="row">
         <input id="accountId" value="" placeholder="account_id" />
         <input id="accessSecret" value="" placeholder="access_secret" />
@@ -216,13 +216,13 @@
     </div>
 
     <div class="card">
-      <h2>Comando Direto (Executa ou Muda Visual de Verdade)</h2>
+      <h2>Executar Comando</h2>
       <textarea id="commandInput" placeholder="Ex.: muda para tema âmbar, ou pede o que o FLASH deve fazer..."></textarea>
       <div class="row">
         <button onclick="sendCommand()">Enviar ao FLASH</button>
         <button class="secondary" onclick="speakText(document.getElementById('briefingSummary').textContent)">Repetir em Voz Alta</button>
       </div>
-      <div class="log-box" id="eventLog" style="margin-top:12px;">Pronto para testes.</div>
+      <div class="log-box" id="eventLog" style="margin-top:12px;">Aguardando comando.</div>
     </div>
   </div>
 
