@@ -88,6 +88,8 @@
     .status-val { font-weight: 600; text-align: right; }
 
     .response-box {
+      overflow-wrap:anywhere;
+      word-break:break-word;
       background: #080d18; border: 1px solid var(--border); border-radius: 12px;
       padding: 14px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; min-height: 90px;
     }
@@ -96,7 +98,9 @@
       background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35);
       border-radius: 12px; padding: 12px 14px; font-size: 13px;
     }
-    .feed { display: flex; flex-direction: column; gap: 10px; }
+    .feed {
+      overflow-wrap:anywhere;
+      word-break:break-word; display: flex; flex-direction: column; gap: 10px; }
     .feed-item {
       background: #080d18; border: 1px solid var(--border); border-radius: 12px;
       padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
@@ -386,6 +390,32 @@
       if (!account_id || !access_secret) {
         $("mainResponse").textContent = "Entre na sua conta primeiro para alterar o plano.";
         return;
+      }
+      if (tier !== "starter") {
+        try {
+          const cr = await fetch("/v1/billing/checkout-session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              account_id,
+              access_secret,
+              plan_code: tier,
+              success_url: `${window.location.origin}/?billing=success`,
+              cancel_url: `${window.location.origin}/?billing=cancel`,
+            }),
+          });
+          const cd = await cr.json().catch(() => ({}));
+          if (cr.ok && cd.checkout_url) {
+            $("mainResponse").textContent = `Redirecionando para o checkout seguro do plano ${tier}...`;
+            window.location.href = cd.checkout_url;
+            return;
+          }
+          $("mainResponse").textContent = cd.detail || "Configure o checkout real para assinar planos pagos.";
+          return;
+        } catch {
+          $("mainResponse").textContent = "Não foi possível iniciar o checkout agora. Tente novamente.";
+          return;
+        }
       }
       try {
         const r = await fetch("/v1/commercial/plan", {

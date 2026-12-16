@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import hmac
+import json
 import os
+import time
+import urllib.parse
+import urllib.request
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -175,6 +180,11 @@ def register_account(req: RegisterAccountRequest) -> dict[str, Any]:
 def upgrade_plan(req: UpgradePlanRequest) -> dict[str, Any]:
     try:
         gateway.authenticate(req.account_id, req.access_secret)
+        if req.new_plan_code.strip().lower() != "starter":
+            raise HTTPException(
+                status_code=402,
+                detail="Upgrade para planos pagos exige pagamento real confirmado.",
+            )
         acc = gateway.upgrade_plan(req.account_id, req.new_plan_code)
         return {
             "account_id": acc.account_id,
@@ -299,8 +309,14 @@ def update_commercial_plan(req: PlanUpdateRequest) -> dict:
         gateway.authenticate(req.account_id, req.access_secret)
     except Exception as exc:
         raise HTTPException(status_code=401, detail="Acesso não autorizado. Verifique os dados da conta.") from exc
+    target_tier = req.tier.strip().lower()
+    if target_tier != "starter":
+        raise HTTPException(
+            status_code=402,
+            detail="Upgrade para planos pagos exige checkout com pagamento real. Utilize o fluxo de assinatura.",
+        )
     try:
-        updated = guard.set_plan(req.account_id, req.tier)
+        updated = guard.set_plan(req.account_id, target_tier)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"status": "updated", "plan": updated}
@@ -346,7 +362,7 @@ import os as _flash_os
 def _flash_bootstrap_default_account():
     acc_id = _flash_os.getenv("FLASH_DEFAULT_ACCOUNT_ID", "").strip()
     acc_secret = _flash_os.getenv("FLASH_DEFAULT_ACCOUNT_SECRET", "").strip()
-    acc_plan = _flash_os.getenv("FLASH_DEFAULT_PLAN", "pro").strip() or "pro"
+    acc_plan = _flash_os.getenv("FLASH_DEFAULT_PLAN", "starter").strip() or "starter"
     if acc_id and acc_secret and "gateway" in globals():
         try:
             gateway.authenticate(acc_id, acc_secret)
@@ -360,3 +376,140 @@ def _flash_bootstrap_default_account():
                 pass
 
 _flash_bootstrap_default_account()
+
+
+class CheckoutSessionRequest(BaseModel):
+    account_id: str
+    access_secret: str
+    plan_code: str
+    success_url: str = "http://127.0.0.1:8001/?billing=success"
+    cancel_url: str = "http://127.0.0.1:8001/?billing=cancel"
+
+
+def _stripe_price_for_plan(plan_code: str) -> str:
+    code = plan_code.strip().lower()
+    env_map = {
+        "pro": "STRIPE_PRICE_PRO",
+        "scale": "STRIPE_PRICE_SCALE",
+        "enterprise_global": "STRIPE_PRICE_ENTERPRISE_GLOBAL",
+    }
+    env_key = env_map.get(code)
+    if not env_key:
+        raise HTTPException(status_code=400, detail=f"Plano pago não suportado para checkout: '{plan_code}'.")
+    price_id = os.getenv(env_key, "").strip()
+    if not price_id:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Checkout indisponível: configure {env_key} no ambiente com um Price ID real do Stripe.",
+        )
+    return price_id
+
+
+def _verify_stripe_signature(payload_bytes: bytes, sig_header: str, webhook_secret: str) -> bool:
+    if not sig_header or not webhook_secret:
+        return False
+    parts = {}
+    for item in sig_header.split(","):
+        if "=" in item:
+            k, v = item.strip().split("=", 1)
+            parts.setdefault(k, []).append(v)
+    ts_list = parts.get("t", [])
+    v1_list = parts.get("v1", [])
+    if not ts_list or not v1_list:
+        return False
+    try:
+        ts = int(ts_list[0])
+    except ValueError:
+        return False
+    if abs(int(time.time()) - ts) > 300:
+        return False
+    signed_payload = f"{ts}.".encode("utf-8") + payload_bytes
+    expected = hmac.new(webhook_secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(expected, cand) for cand in v1_list)
+
+
+@app.post("/v1/billing/checkout-session")
+def create_billing_checkout_session(req: CheckoutSessionRequest) -> dict[str, Any]:
+    storage.validate_account_id(req.account_id)
+    try:
+        acc = gateway.authenticate(req.account_id, req.access_secret)
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail="Acesso não autorizado. Verifique os dados da conta.") from exc
+
+    plan_code = req.plan_code.strip().lower()
+    if plan_code == "starter":
+        raise HTTPException(status_code=400, detail="O plano starter é gratuito e não exige checkout.")
+
+    stripe_key = os.getenv("STRIPE_SECRET_KEY", "").strip()
+    if not stripe_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Gateway de pagamento real não configurado: defina STRIPE_SECRET_KEY no ambiente.",
+        )
+
+    price_id = _stripe_price_for_plan(plan_code)
+    form_data = urllib.parse.urlencode({
+        "mode": "subscription",
+        "success_url": req.success_url,
+        "cancel_url": req.cancel_url,
+        "client_reference_id": acc.account_id,
+        "customer_email": acc.account_id if "@" in acc.account_id else "",
+        "line_items[0][price]": price_id,
+        "line_items[0][quantity]": "1",
+        "metadata[account_id]": acc.account_id,
+        "metadata[plan_code]": plan_code,
+    }).encode("utf-8")
+
+    request = urllib.request.Request(
+        "https://api.stripe.com/v1/checkout/sessions",
+        data=form_data,
+        headers={
+            "Authorization": f"Bearer {stripe_key}",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Falha ao criar sessão de checkout no Stripe: {exc}") from exc
+
+    return {
+        "status": "checkout_created",
+        "session_id": body.get("id"),
+        "checkout_url": body.get("url"),
+        "plan_code": plan_code,
+    }
+
+
+@app.post("/v1/billing/webhook")
+async def stripe_billing_webhook(request: Request) -> dict[str, Any]:
+    webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+    if not webhook_secret:
+        raise HTTPException(status_code=503, detail="STRIPE_WEBHOOK_SECRET não configurado no servidor.")
+
+    raw_body = await request.body()
+    sig_header = request.headers.get("Stripe-Signature", "")
+    if not _verify_stripe_signature(raw_body, sig_header, webhook_secret):
+        raise HTTPException(status_code=400, detail="Assinatura de webhook inválida.")
+
+    event = json.loads(raw_body.decode("utf-8"))
+    event_type = event.get("type", "")
+    obj = (event.get("data") or {}).get("object") or {}
+    meta = obj.get("metadata") or {}
+
+    account_id = (meta.get("account_id") or obj.get("client_reference_id") or "").strip()
+    plan_code = (meta.get("plan_code") or "").strip().lower()
+
+    if event_type in {"checkout.session.completed", "invoice.paid"} and account_id and plan_code:
+        storage.validate_account_id(account_id)
+        if plan_code in COMMERCIAL_PLANS:
+            gateway.upgrade_plan(account_id, plan_code)
+        try:
+            guard.set_plan(account_id, plan_code)
+        except Exception:
+            pass
+        return {"received": True, "activated_plan": plan_code, "account_id": account_id}
+
+    return {"received": True, "ignored_event": event_type}

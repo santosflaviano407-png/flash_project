@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import re
+import secrets
 import json
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -118,8 +120,22 @@ class FlashPlatformGateway:
         self.registry_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     @staticmethod
-    def _hash_secret(secret: str) -> str:
-        return hashlib.sha256(secret.encode("utf-8")).hexdigest()
+    def _hash_secret(secret: str, salt_hex: str | None = None) -> str:
+        salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
+        dk = hashlib.pbkdf2_hmac("sha256", secret.encode("utf-8"), salt, 120_000)
+        return f"pbkdf2${salt.hex()}${dk.hex()}"
+
+    @classmethod
+    def _verify_secret(cls, secret: str, stored_hash: str) -> bool:
+        if stored_hash.startswith("pbkdf2$"):
+            parts = stored_hash.split("$", 2)
+            if len(parts) != 3:
+                return False
+            _, salt_hex, expected_hex = parts
+            computed = cls._hash_secret(secret, salt_hex=salt_hex).split("$", 2)[2]
+            return secrets.compare_digest(computed, expected_hex)
+        legacy_hash = hashlib.sha256(secret.encode("utf-8")).hexdigest()
+        return secrets.compare_digest(legacy_hash, stored_hash)
 
     def register_account(
         self,
@@ -130,7 +146,12 @@ class FlashPlatformGateway:
         preferred_language: str = "pt",
     ) -> UserAccount:
         self.storage.validate_account_id(account_id)
-        if account_id in self._accounts:
+        email_clean = account_id.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]{2,}", email_clean):
+            raise ValueError("Informe um endereço de e-mail válido para criar a conta.")
+        if len(access_secret or "") < 8:
+            raise ValueError("A senha deve ter pelo menos 8 caracteres.")
+        if account_id in self._accounts or email_clean in self._accounts:
             raise ValueError(f"Conta '{account_id}' já existe.")
         if plan_code not in COMMERCIAL_PLANS:
             raise ValueError(f"Plano comercial inválido: '{plan_code}'.")
@@ -154,7 +175,7 @@ class FlashPlatformGateway:
 
     def authenticate(self, account_id: str, access_secret: str) -> UserAccount:
         acc = self._accounts.get(account_id)
-        if acc is None or acc.token_hash != self._hash_secret(access_secret):
+        if acc is None or not self._verify_secret(access_secret, acc.token_hash):
             raise PermissionError("Credenciais inválidas ou conta inexistente.")
         return acc
 
