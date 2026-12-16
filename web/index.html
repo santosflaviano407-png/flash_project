@@ -154,7 +154,10 @@
             <input id="passwordInput" type="password" placeholder="Sua senha (mín. 4 caracteres)" />
           </label>
         </div>
-        <button class="btn-primary" style="width:100%;" onclick="registerOrConnect()">Entrar / Criar Conta</button>
+        <div class="row" style="margin:0;">
+          <button class="btn-primary" style="flex:1;" onclick="loginExisting()">Entrar</button>
+          <button class="btn-ghost" style="flex:1;" onclick="registerOrConnect()">Criar Conta</button>
+        </div>
         <div id="authFeedback" class="auth-feedback"></div>
       </div>
     </div>
@@ -173,6 +176,17 @@
         <div class="status-line"><span class="status-key">Plano ativo</span><span id="stPlan" class="status-val">—</span></div>
         <div class="status-line"><span class="status-key">Último plano</span><span id="stLastPlan" class="status-val">—</span></div>
         <div class="status-line"><span class="status-key">Estado</span><span id="stPlanState" class="status-val">—</span></div>
+      </div>
+
+      <div class="row" style="margin-bottom:18px;align-items:flex-end;">
+        <label style="flex:1;">Plano da conta
+          <select id="planTierSelect">
+            <option value="starter">starter</option>
+            <option value="pro">pro</option>
+            <option value="scale">scale</option>
+          </select>
+        </label>
+        <button class="btn-ghost" onclick="changeCommercialPlan()">Atualizar plano</button>
       </div>
 
       <div class="grid-2">
@@ -365,6 +379,34 @@
       }
     }
 
+
+    async function changeCommercialPlan() {
+      const { account_id, access_secret } = creds();
+      const tier = ($("planTierSelect") && $("planTierSelect").value) || "starter";
+      if (!account_id || !access_secret) {
+        $("mainResponse").textContent = "Entre na sua conta primeiro para alterar o plano.";
+        return;
+      }
+      try {
+        const r = await fetch("/v1/commercial/plan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ account_id, access_secret, tier })
+        });
+        const d = await r.json();
+        if (!r.ok) {
+          $("mainResponse").textContent = d.detail || "Não foi possível atualizar o plano.";
+          return;
+        }
+        const msg = formatPayloadSummary(d) || `Plano atualizado para ${tier}.`;
+        $("mainResponse").textContent = msg;
+        pushHistory("Plano atualizado", tier, msg);
+        await syncWorkspace();
+      } catch (e) {
+        $("mainResponse").textContent = "Erro ao atualizar plano: " + e.message;
+      }
+    }
+
     async function syncWorkspace() {
       await checkHealth();
       const { account_id } = creds();
@@ -373,15 +415,46 @@
         const r = await fetch(`/v1/commercial/${encodeURIComponent(account_id)}/status`);
         if (!r.ok) return;
         const d = await r.json();
-        const plan = d.plan || d.current_plan || d.tier || "starter";
+        const plan = d.plan_tier || d.plan || d.current_plan || d.tier || "starter";
         $("stPlan").textContent = plan;
         $("planPill").textContent = `Plano: ${plan}`;
+        if ($("planTierSelect") && [...$("planTierSelect").options].some(o => o.value === plan)) {
+          $("planTierSelect").value = plan;
+        }
       } catch {}
     }
 
+    async function loginExisting() {
+      const { account_id, access_secret, email } = creds();
+      if (!account_id || !access_secret || access_secret.length < 4) {
+        if ($("authFeedback")) $("authFeedback").textContent = "Informe seu e-mail e sua senha (mín. 4 caracteres).";
+        return;
+      }
+      try {
+        const r = await fetch("/v1/accounts/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ account_id, access_secret })
+        });
+        const d = await r.json();
+        if (!r.ok) {
+          if ($("authFeedback")) $("authFeedback").textContent = d.detail || "E-mail ou senha inválidos.";
+          return;
+        }
+        if ($("authFeedback")) $("authFeedback").textContent = "";
+        setAuthenticatedUI(true, email || d.display_name || account_id);
+        const msg = formatPayloadSummary(d) || "Sessão iniciada com sucesso.";
+        $("mainResponse").textContent = msg;
+        pushHistory("Login realizado", "ativa", msg);
+        await syncWorkspace();
+      } catch (e) {
+        if ($("authFeedback")) $("authFeedback").textContent = "Não foi possível entrar agora: " + e.message;
+      }
+    }
+
     async function registerOrConnect() {
-      const { account_id, access_secret } = creds();
-      const display_name = ($("displayName") && $("displayName").value.trim()) || account_id;
+      const { account_id, access_secret, email } = creds();
+      const display_name = ($("displayName") && $("displayName").value.trim()) || email || account_id;
       if (!account_id || !access_secret || access_secret.length < 4) {
         if ($("authFeedback")) $("authFeedback").textContent = "Informe um e-mail válido e uma senha com pelo menos 4 caracteres.";
         return;
@@ -390,15 +463,21 @@
         const r = await fetch("/v1/accounts/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ account_id, access_secret, plan: "starter" })
+          body: JSON.stringify({ account_id, display_name, access_secret, plan: "starter" })
         });
         const d = await r.json();
-        const txt = formatPayloadSummary(d) || "Conta pronta para uso.";
-        $("mainResponse").textContent = txt;
-        pushHistory("Conta conectada", r.ok ? "ativa" : "aviso", txt);
+        if (!r.ok) {
+          if ($("authFeedback")) $("authFeedback").textContent = d.detail || "Não foi possível criar a conta.";
+          return;
+        }
+        if ($("authFeedback")) $("authFeedback").textContent = "";
+        setAuthenticatedUI(true, email || display_name || account_id);
+        const msg = formatPayloadSummary(d) || "Conta criada com sucesso.";
+        $("mainResponse").textContent = msg;
+        pushHistory("Conta criada", "ativa", msg);
         await syncWorkspace();
       } catch (e) {
-        $("mainResponse").textContent = "Não foi possível conectar a conta agora: " + e.message;
+        if ($("authFeedback")) $("authFeedback").textContent = "Não foi possível criar a conta agora: " + e.message;
       }
     }
 

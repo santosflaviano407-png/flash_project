@@ -51,7 +51,7 @@ gateway = FlashPlatformGateway(
     engine=engine,
     bridge=bridge,
     evolution_lab=evolution_lab,
-    registry_path=DATA_DIR / "platform_accounts.json",
+    registry_path=Path(os.environ.get("FLASH_REGISTRY_PATH") or (DATA_DIR / "platform_accounts.json")),
 )
 
 app = FastAPI(title="FLASH Autonomous Platform API", version="1.0.0")
@@ -129,6 +129,26 @@ def health() -> dict[str, Any]:
         "android_native_ready": True,
     }
 
+
+
+class LoginAccountRequest(BaseModel):
+    account_id: str
+    access_secret: str
+
+@app.post("/v1/accounts/login")
+def login_account(req: LoginAccountRequest) -> dict[str, Any]:
+    try:
+        acc = gateway.authenticate(account_id=req.account_id, access_secret=req.access_secret)
+        return {
+            "account_id": acc.account_id,
+            "display_name": acc.display_name,
+            "plan": acc.plan_code,
+            "preferred_language": acc.preferred_language,
+        }
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 @app.post("/v1/accounts/register")
 def register_account(req: RegisterAccountRequest) -> dict[str, Any]:
