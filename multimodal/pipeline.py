@@ -286,6 +286,70 @@ class MultimodalProcessor:
         self._save_artifact(art)
         return art
 
+    def generate_image(
+        self,
+        account_id: str,
+        prompt: str,
+        language: str | None = None,
+        size: str = "1024x1024",
+    ) -> MultimodalArtifact:
+        import os
+        import urllib.request
+
+        clean_prompt = (prompt or "").strip()
+        if not clean_prompt:
+            raise ValueError("Descrição da imagem (prompt) não pode estar vazia.")
+
+        lang_det = detect_language(clean_prompt, preferred_language=normalize_language(language))
+        api_url = os.getenv("IMAGE_GEN_API_URL", "").strip()
+        api_key = os.getenv("IMAGE_GEN_API_KEY", "").strip() or os.getenv("OPENAI_API_KEY", "").strip()
+
+        image_url = None
+        provider_status = "pending_provider_config"
+
+        if api_url and api_key:
+            try:
+                req_body = json.dumps({"prompt": clean_prompt, "size": size}).encode("utf-8")
+                req = urllib.request.Request(
+                    api_url,
+                    data=req_body,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {api_key}",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                    image_url = payload.get("url") or (
+                        (payload.get("data") or [{}])[0].get("url")
+                    )
+                    provider_status = "generated" if image_url else "provider_response_without_url"
+            except Exception as exc:
+                provider_status = f"provider_error: {exc}"
+
+        summary = (
+            f"Imagem gerada para '{clean_prompt[:90]}'"
+            if image_url
+            else f"Solicitação de imagem registada ({provider_status}): '{clean_prompt[:90]}'"
+        )
+        art = MultimodalArtifact(
+            artifact_id=make_id("art_img_gen"),
+            account_id=account_id,
+            modality="image",
+            language=lang_det.language,
+            source_ref=image_url or "image_generation_request",
+            summary=summary,
+            extracted_data={
+                "prompt": clean_prompt,
+                "size": size,
+                "image_url": image_url,
+                "status": provider_status,
+            },
+        )
+        self._save_artifact(art)
+        return art
+
     def process_input(
         self,
         account_id: str,

@@ -91,6 +91,40 @@ class ControlledEvolutionLab:
         low = text.lower()
         return any(tok in low for tok in FORBIDDEN_DATA_TOKENS)
 
+    @staticmethod
+    def _scan_code_improvements(root: Path, py_files: list[Path]) -> tuple[list[str], list[str]]:
+        import ast
+
+        code_findings: list[str] = []
+        code_improvements: list[str] = []
+        targets = [p for p in py_files if p.name in {"gateway.py", "server.py", "pipeline.py", "lab.py"}]
+        for fpath in targets[:8]:
+            try:
+                src = fpath.read_text(encoding="utf-8", errors="replace")
+                tree = ast.parse(src)
+                bare_excepts = 0
+                long_funcs = []
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ExceptHandler) and node.type is None:
+                        bare_excepts += 1
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        span = (node.end_lineno or node.lineno) - node.lineno + 1
+                        if span > 90:
+                            long_funcs.append(f"{node.name}({span}L)")
+                rel = str(fpath.relative_to(root))
+                if bare_excepts or long_funcs:
+                    parts = []
+                    if bare_excepts:
+                        parts.append(f"{bare_excepts} except sem tipo")
+                    if long_funcs:
+                        parts.append(f"funções extensas: {', '.join(long_funcs[:3])}")
+                    code_findings.append(f"{rel}: {'; '.join(parts)}.")
+                    code_improvements.append(f"Refinar tratamento de exceções e modularizar funções em {rel}.")
+            except SyntaxError as exc:
+                code_findings.append(f"{fpath.name}: erro de sintaxe na linha {exc.lineno}.")
+                code_improvements.append(f"Corrigir erro de sintaxe em {fpath.name}.")
+        return code_findings, code_improvements
+
     def run_autonomous_study(self, account_id: str, project_root: Path | None = None) -> dict[str, Any]:
         """Verifica o estado do projeto e do ambiente sem tocar nem expor dados pessoais."""
         self.storage.validate_account_id(account_id)
@@ -228,6 +262,20 @@ class ControlledEvolutionLab:
                 )
             )
 
+        import py_compile
+        _py_targets = [p for p in Path.cwd().rglob("*.py") if "__pycache__" not in p.parts]
+        compile_checks: list[dict[str, Any]] = []
+        for p_file in _py_targets:
+            try:
+                py_compile.compile(str(p_file), doraise=True)
+            except Exception as exc:
+                compile_checks.append({"file": str(p_file), "ok": False, "error": str(exc)})
+        if any(not item["ok"] for item in compile_checks):
+            target["status"] = "compile_error"
+            target["compile_checks"] = compile_checks
+            self._save_proposals(account_id, proposals)
+            raise RuntimeError("Falha de compilação após aplicar proposta.")
+        target["compile_verified_files"] = len(_py_targets)
         target["status"] = "executed"
         target["resolved_at"] = utc_now_iso()
         self.guard.record_event(account_id, "proposal_approved_executed", target.get("title", "Proposta"), {"proposal_id": target["proposal_id"]})

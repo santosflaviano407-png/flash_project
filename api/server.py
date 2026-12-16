@@ -8,9 +8,10 @@ import urllib.parse
 import urllib.request
 from dataclasses import asdict
 from pathlib import Path
+import re
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -218,9 +219,90 @@ def publish_creator_skill(req: CreatorSkillRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+
+ALLOWED_UPLOAD_EXTENSIONS = {
+    ".pdf", ".txt", ".md", ".csv", ".json", ".log",
+    ".png", ".jpg", ".jpeg", ".webp",
+}
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+
+
+@app.post("/v1/uploads")
+async def upload_multimodal_file(
+    account_id: str = Form(...),
+    access_secret: str = Form(...),
+    file: UploadFile = File(...),
+    caption: str = Form(""),
+    language: str | None = Form(None),
+) -> dict[str, Any]:
+    storage.validate_account_id(account_id)
+    try:
+        acc = gateway.authenticate(account_id=account_id, access_secret=access_secret)
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail="Acesso não autorizado. Verifique os dados da conta.") from exc
+
+    filename = Path(file.filename or "arquivo").name
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_UPLOAD_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"Tipo de ficheiro não suportado: {ext or 'sem extensão'}")
+
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Ficheiro vazio.")
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Ficheiro excede o limite máximo de 15 MB.")
+
+    acc_uploads = storage._account_dir(acc.account_id) / "uploads"
+    acc_uploads.mkdir(parents=True, exist_ok=True)
+    safe_name = f"{Path(filename).stem}_{len(raw_bytes)}{ext}"
+    dest_path = acc_uploads / safe_name
+    dest_path.write_bytes(raw_bytes)
+
+    modality = "image" if ext in {".png", ".jpg", ".jpeg", ".webp"} else "document"
+    artifact, lang_det = processor.process_input(
+        account_id=acc.account_id,
+        modality=modality,
+        content=caption,
+        file_path=dest_path,
+        language=language or acc.preferred_language,
+        transcript_or_caption=caption,
+    )
+    return {
+        "status": "uploaded",
+        "file_name": safe_name,
+        "size_bytes": len(raw_bytes),
+        "modality": modality,
+        "language": lang_det.language,
+        "artifact": {
+            "artifact_id": artifact.artifact_id,
+            "summary": artifact.summary,
+            "extracted_data": artifact.extracted_data,
+        },
+    }
+
 @app.post("/v1/dispatch")
 def dispatch_goal(req: DispatchGoalRequest) -> dict[str, Any]:
     try:
+        spoken_text = f"{req.goal_title or ''} {req.content or ''}".strip().lower()
+        cleaned = re.sub(r"[^a-z0-9à-ú,\s]", " ", spoken_text)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if cleaned in {
+            "eu aprovo", "aprovo", "autorizo", "eu autorizo",
+            "0 aprovo", "zero aprovo", "0, aprovo", "zero, aprovo",
+            "aprovo 0", "aprovo zero", "autorizo 0", "autorizo zero",
+        }:
+            try:
+                gateway.authenticate(req.account_id, req.access_secret)
+                result = evolution_lab.approve_proposal(account_id=req.account_id, proposal_id=None)
+                presence = asdict(gateway.get_presence_snapshot(req.account_id))
+                return {
+                    "status": "proposal_approved_and_executed",
+                    "execution": result,
+                    "voice": processor.build_voice_output(result["spoken_and_screen_message"], presence["active_language"], speaking=True),
+                    "presence": presence,
+                }
+            except KeyError:
+                pass
         return gateway.android_native_dispatch(
             account_id=req.account_id,
             access_secret=req.access_secret,

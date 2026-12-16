@@ -384,6 +384,48 @@
     }
 
 
+    function renderGeneratedImage(imgObj) {
+      if (!imgObj) return;
+      let box = document.getElementById("flash-generated-image-box");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "flash-generated-image-box";
+        box.style.marginTop = "12px";
+        box.style.overflowWrap = "anywhere";
+        const target = document.querySelector("main") || document.body;
+        target.appendChild(box);
+      }
+      if (imgObj.image_url) {
+        box.innerHTML = `<p><strong>Imagem gerada:</strong> ${imgObj.prompt || ""}</p><img src="${imgObj.image_url}" alt="${imgObj.prompt || "Imagem gerada"}" style="max-width:100%;border-radius:8px;" />`;
+      } else {
+        box.innerHTML = `<p><strong>Solicitação de imagem:</strong> ${imgObj.prompt || ""} <em>(${imgObj.status || "pendente"})</em></p>`;
+      }
+    }
+
+    async function uploadSelectedFile(fileInputId) {
+      const input = document.getElementById(fileInputId);
+      if (!input || !input.files || !input.files[0]) return null;
+      const accId = (document.getElementById("account_id")?.value || "").trim();
+      const secret = (document.getElementById("access_secret")?.value || "").trim();
+      const fd = new FormData();
+      fd.append("account_id", accId);
+      fd.append("access_secret", secret);
+      fd.append("file", input.files[0]);
+      const r = await fetch("/v1/uploads", { method: "POST", body: fd });
+      return await r.json();
+    }
+
+    function handleDeviceAction(actionObj) {
+      if (!actionObj || actionObj.action !== "make_phone_call") return;
+      if (window.FlashAndroidBridge && typeof window.FlashAndroidBridge.placeCall === "function") {
+        window.FlashAndroidBridge.placeCall(JSON.stringify(actionObj));
+        return;
+      }
+      if (actionObj.tel_uri) {
+        window.location.href = actionObj.tel_uri;
+      }
+    }
+
     async function changeCommercialPlan() {
       const { account_id, access_secret } = creds();
       const tier = ($("planTierSelect") && $("planTierSelect").value) || "starter";
@@ -584,5 +626,11 @@
     $("accessSecret").value = localStorage.getItem("flash_acc_secret") || "segredo_comercial_123";
     syncWorkspace();
   </script>
+<div id="flash-upload-panel" style="margin-top:12px;overflow-wrap:anywhere;">
+  <input id="flash_file_input" type="file" accept=".pdf,.txt,.md,.csv,.json,.log,.png,.jpg,.jpeg,.webp" />
+  <button type="button" onclick="uploadSelectedFile('flash_file_input').then(res => { const out = document.getElementById('flash-upload-result'); if (out) out.textContent = res ? JSON.stringify(res, null, 2) : 'Nenhum ficheiro selecionado.'; })">Enviar ficheiro / imagem</button>
+  <pre id="flash-upload-result" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;"></pre>
+</div>
+
 </body>
 </html>

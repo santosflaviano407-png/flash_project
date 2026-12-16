@@ -14,5 +14,13 @@
     "preferred_language": "pt",
     "token_hash": "94d90331e2a624c7588f3714c57b363157206c4b842f64df1d6cb6cd5a6b6b3a",
     "created_at": "2026-12-16T11:06:41.367848+00:00"
+  },
+  "flav_gmail_com": {
+    "account_id": "flav_gmail_com",
+    "display_name": "Fulano",
+    "plan_code": "starter",
+    "preferred_language": "pt",
+    "token_hash": "19ed6779542c127bac96625c74123773916f03cd0ec86280129d7bbd57cbb6b8",
+    "created_at": "2026-12-16T14:07:26.599848+00:00"
   }
 }

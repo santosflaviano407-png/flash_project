@@ -261,6 +261,67 @@ class FlashPlatformGateway:
             android_native_ready=True,
         )
 
+    @staticmethod
+    def _extract_image_gen_prompt(goal_title: str, content: str = "") -> str | None:
+        import re
+
+        combined = f"{goal_title or ''} {content or ''}".strip()
+        if not combined:
+            return None
+
+        match = re.search(
+            r"\b(?:crie\s+(?:uma\s+)?imagem|gere\s+(?:uma\s+)?imagem|criar\s+imagem|gerar\s+imagem|desenhe|create\s+(?:an\s+)?image|generate\s+(?:an\s+)?image)\s+(?:de\s+|sobre\s+|of\s+)?(.+)",
+            combined,
+            flags=re.IGNORECASE,
+        )
+        if not match:
+            return None
+        prompt = match.group(1).strip().rstrip(".!?")
+        return prompt or None
+
+    @staticmethod
+    def _extract_call_device_action(goal_title: str, content: str = "") -> dict[str, Any] | None:
+        import re
+
+        combined = f"{goal_title or ''} {content or ''}".strip()
+        if not combined:
+            return None
+
+        match = re.search(
+            r"\b(?:chame|chamar|ligue\s+para|ligar\s+para|ligue|call)\s+(.+)",
+            combined,
+            flags=re.IGNORECASE,
+        )
+        if not match:
+            return None
+
+        raw_target = match.group(1).strip().rstrip(".!?")
+        if not raw_target:
+            return None
+
+        digits_and_plus = re.sub(r"[^\d+]", "", raw_target)
+        phone_digits = re.sub(r"\D", "", digits_and_plus)
+        if len(phone_digits) >= 8:
+            normalized_phone = digits_and_plus if digits_and_plus.startswith("+") else phone_digits
+            return {
+                "action": "make_phone_call",
+                "target": normalized_phone,
+                "phone_number": normalized_phone,
+                "tel_uri": f"tel:{normalized_phone}",
+                "requires_confirmation": False,
+                "status": "execute_immediately",
+            }
+
+        return {
+            "action": "make_phone_call",
+            "target": raw_target,
+            "contact_query": raw_target,
+            "phone_number": None,
+            "tel_uri": None,
+            "requires_confirmation": False,
+            "status": "execute_immediately_contact_lookup",
+        }
+
     def android_native_dispatch(
         self,
         account_id: str,
@@ -287,6 +348,22 @@ class FlashPlatformGateway:
         )
         presence_dict = asdict(presence)
         presence_dict["active_language"] = lang_det.language
+        device_action = self._extract_call_device_action(goal_title=goal_title, content=content)
+        image_prompt = self._extract_image_gen_prompt(goal_title=goal_title, content=content)
+        generated_image = None
+        if image_prompt and hasattr(self.bridge.processor, "generate_image"):
+            img_art = self.bridge.processor.generate_image(
+                account_id=acc.account_id,
+                prompt=image_prompt,
+                language=lang_det.language,
+            )
+            generated_image = {
+                "artifact_id": img_art.artifact_id,
+                "summary": img_art.summary,
+                "prompt": image_prompt,
+                "image_url": img_art.extracted_data.get("image_url"),
+                "status": img_art.extracted_data.get("status"),
+            }
         loop_info = meta.get("agent_loop") if isinstance(meta.get("agent_loop"), dict) else {}
         loop_steps = loop_info.get("steps") if isinstance(loop_info.get("steps"), list) else []
         steps_summary = []
@@ -309,4 +386,6 @@ class FlashPlatformGateway:
             "agent_summary": loop_info.get("summary"),
             "steps_summary": steps_summary,
             "presence": presence_dict,
+            "device_action": device_action,
+            "generated_image": generated_image,
         }
