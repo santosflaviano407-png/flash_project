@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLASH — Presença Autônoma</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0e1626;
+      --accent: #00e5ff;
+      --accent-2: #7c4dff;
+      --text: #eef6ff;
+      --muted: #8fa3bf;
+      --border: rgba(0, 229, 255, 0.25);
+      --ring-speed: 8s;
+      --scale-hud: 1;
+    }
+
+    /* Temas reais que mudam o visual visivelmente */
+    body[data-theme="jarvis-amber"] {
+      --bg: #120b05;
+      --panel: #211408;
+      --accent: #ffab00;
+      --accent-2: #ff5722;
+      --text: #fff5e6;
+      --muted: #cbb08c;
+      --border: rgba(255, 171, 0, 0.35);
+    }
+
+    body[data-theme="emerald-ops"] {
+      --bg: #05120e;
+      --panel: #0b221b;
+      --accent: #00e676;
+      --accent-2: #00bfa5;
+      --text: #e8fff4;
+      --muted: #8ab8a3;
+      --border: rgba(0, 230, 118, 0.35);
+    }
+
+    /* Estados de presença que alteram animação e cor de destaque */
+    body[data-presence="LISTENING"] {
+      --ring-speed: 3s;
+      --scale-hud: 1.04;
+    }
+
+    body[data-presence="THINKING"] {
+      --ring-speed: 1.6s;
+      --scale-hud: 0.98;
+    }
+
+    body[data-presence="SPEAKING"] {
+      --ring-speed: 2.2s;
+      --scale-hud: 1.06;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 15%, var(--panel), var(--bg) 70%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+      transition: background 0.35s ease, color 0.35s ease;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+    }
+
+    .presence-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .orb {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 18px var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 12px;
+      transform: scale(var(--scale-hud));
+      animation: spin var(--ring-speed) linear infinite;
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    @keyframes spin {
+      from { transform: scale(var(--scale-hud)) rotate(0deg); }
+      to { transform: scale(var(--scale-hud)) rotate(360deg); }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      transition: background 0.35s ease, border-color 0.35s ease;
+    }
+
+    .card h2 {
+      margin: 0 0 10px 0;
+      font-size: 16px;
+      color: var(--accent);
+    }
+
+    .muted { color: var(--muted); font-size: 13px; }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    input, textarea, select {
+      background: rgba(0, 0, 0, 0.28);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 14px;
+    }
+
+    input, select { flex: 1 1 180px; }
+    textarea { width: 100%; min-height: 76px; }
+
+    button {
+      background: var(--accent);
+      color: #05080f;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .proposal-box {
+      border-left: 3px solid var(--accent);
+      padding: 10px 12px;
+      background: rgba(0, 0, 0, 0.22);
+      border-radius: 8px;
+      margin-top: 8px;
+    }
+
+    .log-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 8px;
+      padding: 10px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body data-theme="cyan-hud" data-presence="READY">
+  <div class="container">
+    <div class="topbar">
+      <div class="presence-wrap">
+        <div class="orb" id="orbBadge">FL</div>
+        <div>
+          <div><strong id="brandTitle">FLASH</strong> — <span id="presenceLabel">READY</span></div>
+          <div class="muted" id="visualStateLabel">Tema ativo: cyan-hud • Guardião de dados pessoais: ATIVO</div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:0;">
+        <button class="secondary" onclick="applyVisualTheme('cyan-hud')">Tema Ciano</button>
+        <button class="secondary" onclick="applyVisualTheme('jarvis-amber')">Tema Âmbar</button>
+        <button class="secondary" onclick="applyVisualTheme('emerald-ops')">Tema Esmeralda</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Conta & Conexão</h2>
+      <div class="row">
+        <input id="accountId" value="acc_flash_main" placeholder="account_id" />
+        <input id="accessSecret" value="secret1234" placeholder="access_secret" />
+        <button class="secondary" onclick="loadReturnBriefing()">Verificar ao Voltar (Tela + Voz)</button>
+        <button onclick="approveCurrentProposal()">Aprovo</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>O que o FLASH Encontrou & O que Falta Melhorar</h2>
+      <p id="briefingSummary">Aguardando leitura do estado atual...</p>
+      <div id="proposalsContainer"></div>
+    </div>
+
+    <div class="card">
+      <h2>Comando Direto (Executa ou Muda Visual de Verdade)</h2>
+      <textarea id="commandInput" placeholder="Ex.: muda para tema âmbar, ou pede o que o FLASH deve fazer..."></textarea>
+      <div class="row">
+        <button onclick="sendCommand()">Enviar ao FLASH</button>
+        <button class="secondary" onclick="speakText(document.getElementById('briefingSummary').textContent)">Repetir em Voz Alta</button>
+      </div>
+      <div class="log-box" id="eventLog" style="margin-top:12px;">Pronto para testes.</div>
+    </div>
+  </div>
+
+  <script>
+    let currentProposalId = null;
+
+    function logEvent(msg) {
+      const el = document.getElementById("eventLog");
+      const stamp = new Date().toLocaleTimeString();
+      el.textContent += `\n[${stamp}] ${msg}`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function setPresenceState(state) {
+      const allowed = ["READY", "LISTENING", "THINKING", "SPEAKING"];
+      const next = allowed.includes(state) ? state : "READY";
+      document.body.setAttribute("data-presence", next);
+      document.getElementById("presenceLabel").textContent = next;
+    }
+
+    // Mudança visual real e verificada no DOM
+    function applyVisualTheme(themeName) {
+      const valid = ["cyan-hud", "jarvis-amber", "emerald-ops"];
+      const chosen = valid.includes(themeName) ? themeName : "cyan-hud";
+      document.body.setAttribute("data-theme", chosen);
+      document.getElementById("visualStateLabel").textContent =
+        `Tema ativo: ${chosen} • Guardião de dados pessoais: ATIVO`;
+      logEvent(`Interface alterada com sucesso para o tema '${chosen}'.`);
+      return chosen;
+    }
+
+    function speakText(text) {
+      if (!text) return;
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "pt-BR";
+        utter.onstart = () => setPresenceState("SPEAKING");
+        utter.onend = () => setPresenceState("READY");
+        window.speechSynthesis.speak(utter);
+      }
+    }
+
+    function renderProposals(list) {
+      const box = document.getElementById("proposalsContainer");
+      box.innerHTML = "";
+      currentProposalId = null;
+
+      if (!Array.isArray(list) || list.length === 0) {
+        box.innerHTML = `<div class="muted">Nenhuma proposta pendente no momento.</div>`;
+        return;
+      }
+
+      currentProposalId = list[0].proposal_id;
+      list.forEach((p) => {
+        const div = document.createElement("div");
+        div.className = "proposal-box";
+        div.innerHTML = `
+          <strong>${p.title || "Proposta"}</strong> (${p.status || "pending_approval"})<br/>
+          <span class="muted">Achado:</span> ${p.finding || "-"}<br/>
+          <span class="muted">Falta melhorar:</span> ${p.missing_improvement || "-"}
+        `;
+        box.appendChild(div);
+      });
+    }
+
+    async function loadReturnBriefing() {
+      const acc = document.getElementById("accountId").value.trim();
+      setPresenceState("THINKING");
+      try {
+        const res = await fetch(`/v1/presence/${encodeURIComponent(acc)}/briefing`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Falha ao obter briefing.");
+
+        const b = data.briefing || {};
+        const text = b.briefing_text || "Diagnóstico concluído.";
+        document.getElementById("briefingSummary").textContent = text;
+        renderProposals(b.pending_proposals || []);
+        logEvent("Briefing de retorno carregado na tela e enviado para voz.");
+        speakText(text);
+      } catch (err) {
+        setPresenceState("READY");
+        logEvent(`Erro no briefing: ${err.message}`);
+      }
+    }
+
+    async function approveCurrentProposal() {
+      const acc = document.getElementById("accountId").value.trim();
+      const secret = document.getElementById("accessSecret").value.trim();
+      setPresenceState("THINKING");
+      try {
+        const res = await fetch("/v1/proposals/approve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            account_id: acc,
+            access_secret: secret,
+            proposal_id: currentProposalId,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Falha ao aprovar.");
+
+        const msg = data.execution?.spoken_and_screen_message || "Aprovado e executado.";
+        document.getElementById("briefingSummary").textContent = msg;
+        renderProposals([]);
+        logEvent(msg);
+        speakText(msg);
+        await loadReturnBriefing();
+      } catch (err) {
+        setPresenceState("READY");
+        logEvent(`Erro ao aprovar: ${err.message}`);
+      }
+    }
+
+    async function sendCommand() {
+      const text = document.getElementById("commandInput").value.trim();
+      if (!text) return;
+      const low = text.toLowerCase();
+
+      // Se o usuário aprovar por texto direto
+      if (low === "aprovo" || low.startsWith("aprovo ")) {
+        await approveCurrentProposal();
+        return;
+      }
+
+      // Mudança visual real e imediata quando pedido
+      if (low.includes("âmbar") || low.includes("ambar") || low.includes("jarvis")) {
+        const applied = applyVisualTheme("jarvis-amber");
+        const msg = `Interface alterada para ${applied}.`;
+        document.getElementById("briefingSummary").textContent = msg;
+        speakText(msg);
+        return;
+      }
+      if (low.includes("esmeralda") || low.includes("verde")) {
+        const applied = applyVisualTheme("emerald-ops");
+        const msg = `Interface alterada para ${applied}.`;
+        document.getElementById("briefingSummary").textContent = msg;
+        speakText(msg);
+        return;
+      }
+      if (low.includes("ciano") || low.includes("azul") || low.includes("padrão") || low.includes("padrao")) {
+        const applied = applyVisualTheme("cyan-hud");
+        const msg = `Interface alterada para ${applied}.`;
+        document.getElementById("briefingSummary").textContent = msg;
+        speakText(msg);
+        return;
+      }
+
+      const acc = document.getElementById("accountId").value.trim();
+      const secret = document.getElementById("accessSecret").value.trim();
+      setPresenceState("THINKING");
+      try {
+        const res = await fetch("/v1/dispatch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            account_id: acc,
+            access_secret: secret,
+            goal_title: text.slice(0, 80),
+            modality: "text",
+            content: text,
+            language: "pt",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Falha no dispatch.");
+
+        const reply = data.model?.response_text || data.plan?.goal_description || "Tarefa processada.";
+        document.getElementById("briefingSummary").textContent = reply;
+        logEvent(`Resposta: ${reply}`);
+        speakText(reply);
+      } catch (err) {
+        setPresenceState("READY");
+        logEvent(`Erro: ${err.message}`);
+      }
+    }
+  </script>
+</body>
+</html>

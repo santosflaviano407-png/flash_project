@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.env
+logs/*.log
+data/accounts/acc_http_smoke/
+data/accounts/acc_api_*/
+data/acc_http_smoke/

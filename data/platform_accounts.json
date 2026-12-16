@@ -1,0 +1,18 @@
+{
+  "acc_api_1f971b44": {
+    "account_id": "acc_api_1f971b44",
+    "display_name": "Utilizador API",
+    "plan_code": "flash_creator",
+    "preferred_language": "kea",
+    "token_hash": "6b16d044f48f40f3b87073643ed46c131028696cd34b69630c7f05acdc695279",
+    "created_at": "2026-12-15T22:47:04.294362+00:00"
+  },
+  "acc_http_smoke": {
+    "account_id": "acc_http_smoke",
+    "display_name": "Bruno",
+    "plan_code": "starter",
+    "preferred_language": "pt",
+    "token_hash": "94d90331e2a624c7588f3714c57b363157206c4b842f64df1d6cb6cd5a6b6b3a",
+    "created_at": "2026-12-16T11:06:41.367848+00:00"
+  }
+}

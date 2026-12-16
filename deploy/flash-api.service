@@ -1,0 +1,16 @@
+[Unit]
+Description=FLASH Autonomous Agent API
+After=network.target
+
+[Service]
+Type=simple
+User=flash
+WorkingDirectory=/opt/flash_project
+EnvironmentFile=/opt/flash_project/.env
+Environment=PYTHONPATH=/opt/flash_project
+ExecStart=/opt/flash_project/.venv/bin/uvicorn api.server:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
